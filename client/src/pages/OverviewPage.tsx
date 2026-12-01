@@ -20,6 +20,7 @@ import { Sparkline } from '../components/Sparkline';
 interface OverviewResponse {
   range: string;
   businessName: string;
+  siteUrl?: string;
   aiEnabled: boolean;
   kpis: {
     visits: { value: number; delta: string; sparkline: number[] };
@@ -81,9 +82,19 @@ export function OverviewPage() {
       {/* Header Row */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-white">
-            КУЗОВНОЙ ЦЕХ · {activeRange.titleSuffix}
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-white">
+              {data?.businessName || 'КУЗОВНОЙ ЦЕХ'} · {activeRange.titleSuffix}
+            </h1>
+            {data?.siteUrl && (
+              <Link
+                to="/settings/site"
+                className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:border-[#ff5a1f]/40 hover:text-white"
+              >
+                {data.siteUrl.replace(/^https?:\/\//, '')} · настройки →
+              </Link>
+            )}
+          </div>
           <p className="mt-1 text-sm text-zinc-400">
             Здравствуйте, Александр. За период{' '}
             <span className="font-semibold text-zinc-200 tabular-nums">{data?.kpis.leads.value ?? 0}</span> обращений, в StoCRM{' '}

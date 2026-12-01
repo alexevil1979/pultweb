@@ -4,6 +4,7 @@ import { getDb } from '../db/database.js';
 import { handleClientMessage } from '../services/aiSeller.js';
 import { logAudit } from '../services/audit.js';
 import { eventBus } from '../services/eventBus.js';
+import { dispatchLeadToCrm } from '../services/siteConnection.js';
 import type { WorkspaceSettings } from '../types/models.js';
 
 export const crmRouter = Router();
@@ -166,7 +167,7 @@ crmRouter.patch('/leads/:id', (req, res) => {
   res.json({ lead });
 });
 
-crmRouter.post('/leads/:id/sync-stocrm', (req, res) => {
+crmRouter.post('/leads/:id/sync-stocrm', async (req, res) => {
   const db = getDb();
   const id = Number(req.params.id);
   const lead = db.prepare('SELECT * FROM leads WHERE id = ?').get(id) as Record<string, unknown> | undefined;
@@ -175,23 +176,29 @@ crmRouter.post('/leads/:id/sync-stocrm', (req, res) => {
     return;
   }
 
-  const dealId = (lead.stocrm_deal_id as string) || `STO-${5100 + id}`;
-  db.prepare(`UPDATE leads SET status = 'stocrm', stocrm_synced = 1, stocrm_deal_id = ? WHERE id = ?`).run(dealId, id);
-  logAudit('Оператор', 'РОП', 'SYNC_STOCRM', 'lead', dealId, `Заявка #${id} (${lead.client_name}) отправлена в StoCRM`);
-  eventBus.broadcast('agent_action', { agent: 'stocrm', leadId: id, dealId });
+  const dispatched = await dispatchLeadToCrm({
+    id,
+    client_name: String(lead.client_name),
+    phone: String(lead.phone),
+    car_model: String(lead.car_model),
+    need_summary: String(lead.need_summary),
+    estimated_value_rub: Number(lead.estimated_value_rub || 0),
+    stocrm_deal_id: lead.stocrm_deal_id ? String(lead.stocrm_deal_id) : null,
+  });
+
+  db.prepare(`UPDATE leads SET status = 'stocrm', stocrm_synced = 1, stocrm_deal_id = ? WHERE id = ?`).run(
+    dispatched.dealId,
+    id
+  );
+  logAudit('Оператор', 'РОП', 'SYNC_STOCRM', 'lead', dispatched.dealId, `Заявка #${id} (${lead.client_name}) отправлена в CRM`);
+  eventBus.broadcast('agent_action', { agent: 'stocrm', leadId: id, dealId: dispatched.dealId });
 
   const updated = db.prepare('SELECT * FROM leads WHERE id = ?').get(id);
   res.json({
     ok: true,
     lead: updated,
-    payload: {
-      system: 'StoCRM v2',
-      deal_id: dealId,
-      customer: { name: lead.client_name, phone: lead.phone },
-      vehicle: lead.car_model,
-      comment: lead.need_summary,
-      estimated_sum: lead.estimated_value_rub,
-    },
+    remoteDelivered: dispatched.remoteDelivered,
+    payload: dispatched.payload,
   });
 });
 

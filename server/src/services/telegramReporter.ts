@@ -1,6 +1,7 @@
 import { getDb } from '../db/database.js';
 import { logAudit } from './audit.js';
 import { eventBus } from './eventBus.js';
+import { getSiteConnectionRaw } from './siteConnection.js';
 
 export function buildDailyReportPreview(reportType: 'daily_full' | 'seo' | 'direct' = 'daily_full'): string {
   const db = getDb();
@@ -43,9 +44,10 @@ export function buildDailyReportPreview(reportType: 'daily_full' | 'seo' | 'dire
 
 export async function sendTelegramReport(reportType: 'daily_full' | 'seo' | 'direct' = 'daily_full'): Promise<Record<string, unknown>> {
   const db = getDb();
+  const site = getSiteConnectionRaw();
   const bodyText = buildDailyReportPreview(reportType);
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_REPORT_CHAT_ID;
+  const token = site.tg_report_bot_token || process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = site.tg_report_chat_id || process.env.TELEGRAM_REPORT_CHAT_ID;
   let deliveryStatus: 'sent' | 'simulated' | 'failed' = 'simulated';
 
   if (token && chatId) {

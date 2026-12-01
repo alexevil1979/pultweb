@@ -1,6 +1,7 @@
 import { getDb } from '../db/database.js';
 import { logAudit } from './audit.js';
 import { eventBus } from './eventBus.js';
+import { getSiteConnectionRaw } from './siteConnection.js';
 
 function slugifyRu(text: string): string {
   const map: Record<string, string> = {
@@ -82,7 +83,7 @@ function ensureBlogSeoPage(slug: string, title: string, excerpt: string, nowIso:
 export function publishBlogArticle(id: number): Record<string, unknown> {
   const db = getDb();
   const article = db.prepare('SELECT * FROM blog_articles WHERE id = ?').get(id) as
-    | { id: number; title: string; slug: string; excerpt: string; status: string }
+    | { id: number; title: string; slug: string; excerpt: string; content_md: string; target_keyword: string; status: string }
     | undefined;
   if (!article) throw new Error('Article not found');
 
@@ -94,6 +95,22 @@ export function publishBlogArticle(id: number): Record<string, unknown> {
   `).run(nowIso, id);
 
   ensureBlogSeoPage(article.slug, article.title, article.excerpt, nowIso);
+
+  const site = getSiteConnectionRaw();
+  if (site.cms_auto_publish && site.cms_api_url) {
+    const endpoint = `${site.cms_api_url.replace(/\/$/, '')}${site.cms_blog_endpoint || ''}`;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (site.cms_type === 'wordpress' && site.cms_api_user && site.cms_api_token) {
+      headers.Authorization = `Basic ${Buffer.from(`${site.cms_api_user}:${site.cms_api_token}`).toString('base64')}`;
+    } else if (site.cms_api_token) {
+      headers.Authorization = `Bearer ${site.cms_api_token}`;
+    }
+    const payload =
+      site.cms_type === 'wordpress'
+        ? { title: article.title, content: article.content_md, excerpt: article.excerpt, status: 'publish', slug: article.slug }
+        : { title: article.title, slug: article.slug, excerpt: article.excerpt, content_md: article.content_md, keyword: article.target_keyword };
+    void fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload) }).catch(() => {});
+  }
 
   logAudit('SEO-автопилот', 'AI Agent', 'PUBLISH_AND_REINDEX', 'blog', id, `Опубликована и отправлена на переобход статья «${article.title}»`);
   eventBus.broadcast('agent_action', { agent: 'seo', action: 'publish_article', id });

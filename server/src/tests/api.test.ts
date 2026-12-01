@@ -233,4 +233,117 @@ describe('ПУЛЬТ PRO Integration Suite', () => {
     assert.equal(report.status, 200);
     assert.ok(report.data.report.body_text.includes('ПУЛЬТ PRO'));
   });
+
+  it('8. Site Connection Settings: secret masking, partial update preservation, and workspace sync', async () => {
+    const initial = await getJson<{ connection: { site_url: string; webhook_secret: string } }>('/api/site/connection');
+    assert.ok(initial.connection.webhook_secret.length >= 16);
+
+    const updated = await sendJson<{
+      ok: boolean;
+      connection: {
+        site_url: string;
+        site_name: string;
+        yandex_gpt_api_key: string;
+        has_yandex_gpt_api_key: boolean;
+        crm_domain: string;
+      };
+    }>('/api/site/connection', 'PUT', {
+      site_url: 'https://autoservice-demo.ru',
+      site_name: 'АвтоТехЦентр Демо',
+      yandex_gpt_api_key: 'AQVN1234567890secretKey',
+      crm_domain: 'demo.stocrm.ru',
+    });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.data.connection.site_url, 'https://autoservice-demo.ru');
+    assert.equal(updated.data.connection.has_yandex_gpt_api_key, true);
+    assert.ok(updated.data.connection.yandex_gpt_api_key.startsWith('••••'));
+
+    // Partial update sending masked key must NOT overwrite the real secret
+    const partial = await sendJson<{
+      connection: { yandex_gpt_api_key: string; has_yandex_gpt_api_key: boolean; business_city: string };
+    }>('/api/site/connection', 'PUT', {
+      business_city: 'Самара',
+      yandex_gpt_api_key: updated.data.connection.yandex_gpt_api_key,
+    });
+    assert.equal(partial.status, 200);
+    assert.equal(partial.data.connection.business_city, 'Самара');
+    assert.equal(partial.data.connection.has_yandex_gpt_api_key, true);
+
+    const boot = await getJson<{ settings: { business_name: string }; site: { site_url: string } }>('/api/bootstrap');
+    assert.equal(boot.settings.business_name, 'АвтоТехЦентр Демо');
+    assert.equal(boot.site.site_url, 'https://autoservice-demo.ru');
+  });
+
+  it('9. Universal Website Form Webhook enforces X-Pult-Secret and creates lead', async () => {
+    const conn = await getJson<{ connection: { webhook_secret: string } }>('/api/site/connection');
+
+    const unauth = await sendJson<{ error: string }>('/api/webhooks/forms', 'POST', {
+      name: 'Без ключа',
+      phone: '+7 999 000 00 00',
+    });
+    assert.equal(unauth.status, 401);
+
+    const validRes = await fetch(`${baseUrl}/api/webhooks/forms`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Pult-Secret': conn.connection.webhook_secret,
+      },
+      body: JSON.stringify({
+        name: 'Иван Петров',
+        phone: '+7 (927) 555-44-33',
+        car: 'Geely Coolray',
+        message: 'Покраска переднего бампера',
+        page: 'https://autoservice-demo.ru/pokraska',
+      }),
+    });
+    assert.equal(validRes.status, 201);
+    const validJson = (await validRes.json()) as { ok: boolean; lead: { client_name: string; channel: string } };
+    assert.equal(validJson.ok, true);
+    assert.equal(validJson.lead.client_name, 'Иван Петров');
+    assert.equal(validJson.lead.channel, 'form');
+  });
+
+  it('10. Embeddable /embed/widget.js reflects configured widget & public_pult_url', async () => {
+    await sendJson('/api/site/connection', 'PUT', {
+      public_pult_url: 'https://pultweb.1tlt.ru',
+      widget_title: 'ИИ-Мастер',
+      widget_enabled: true,
+    });
+    const res = await fetch(`${baseUrl}/embed/widget.js`);
+    assert.equal(res.status, 200);
+    assert.ok(res.headers.get('content-type')?.includes('application/javascript'));
+    const js = await res.text();
+    assert.ok(js.includes('https://pultweb.1tlt.ru'));
+    assert.ok(js.includes('ИИ-Мастер'));
+  });
+
+  it('11. Integration test checks (llm, crm) + Telegram & MAX incoming webhooks', async () => {
+    const llmTest = await sendJson<{ result: { ok: boolean } }>('/api/site/connection/test', 'POST', { module: 'llm' });
+    assert.equal(llmTest.status, 200);
+    assert.equal(llmTest.data.result.ok, true);
+
+    const crmTest = await sendJson<{ result: { ok: boolean } }>('/api/site/connection/test', 'POST', { module: 'crm' });
+    assert.equal(crmTest.status, 200);
+    assert.equal(crmTest.data.result.ok, true);
+
+    const tgWebhook = await sendJson<{ ok: boolean; aiReply: string }>('/api/webhooks/telegram', 'POST', {
+      message: {
+        chat: { id: 987654, first_name: 'Алексей', username: 'alex_tg' },
+        text: 'Сколько стоит покраска бампера?',
+      },
+    });
+    assert.equal(tgWebhook.status, 200);
+    assert.equal(tgWebhook.data.ok, true);
+    assert.ok(tgWebhook.data.aiReply.includes('14 000'));
+
+    const maxWebhook = await sendJson<{ ok: boolean; aiReply: string }>('/api/webhooks/max', 'POST', {
+      userId: 'max_user_42',
+      userName: 'Олег MAX',
+      text: 'Нужна полировка и удаление царапин',
+    });
+    assert.equal(maxWebhook.status, 200);
+    assert.equal(maxWebhook.data.ok, true);
+    assert.ok(maxWebhook.data.aiReply.length > 10);
+  });
 });

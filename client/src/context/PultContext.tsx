@@ -11,6 +11,14 @@ export interface BootstrapData {
     compliance_152fz: number;
     current_release_version: number;
   };
+  site?: {
+    site_url: string;
+    site_name: string;
+    readiness: {
+      connectedCount: number;
+      totalCount: number;
+    };
+  };
   sidebar: {
     allLeads: number;
     formLeads: number;
@@ -117,6 +125,7 @@ export function PultProvider({ children }: { children: React.ReactNode }) {
     es.addEventListener('booking_created', handleEvent('booking_created'));
     es.addEventListener('agent_action', handleEvent('agent_action'));
     es.addEventListener('settings_updated', handleEvent('settings_updated'));
+    es.addEventListener('site_connection_updated', handleEvent('site_connection_updated'));
     es.addEventListener('meta_insight_applied', handleEvent('meta_insight_applied'));
     es.onerror = () => setSseConnected(false);
 

@@ -4,6 +4,7 @@ import { getDb } from '../db/database.js';
 import { applyDirectRecommendation, runDirectAudit } from '../services/directAgent.js';
 import { generateBlogArticle, optimizeSeoPage, publishBlogArticle } from '../services/seoAgent.js';
 import { logAudit } from '../services/audit.js';
+import { getSiteConnectionRaw } from '../services/siteConnection.js';
 
 export const growthRouter = Router();
 
@@ -132,8 +133,9 @@ growthRouter.get('/metrika', (req, res) => {
     { path: '/detali/kapot/', title: 'Ремонт капота', visits: Math.max(2, Math.round(totals.visits * 0.05)) },
   ];
 
+  const site = getSiteConnectionRaw();
   res.json({
-    counterId: process.env.YANDEX_METRIKA_COUNTER_ID || '98421510',
+    counterId: site.metrika_counter_id || process.env.YANDEX_METRIKA_COUNTER_ID || '98421510',
     updatedAgo: '19 мин назад',
     summary: {
       visits: totals.visits,

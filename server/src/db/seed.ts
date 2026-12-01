@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 function daysAgoIso(daysAgo: number, hour = 12, minute = 0): string {
@@ -23,7 +24,80 @@ const DEFAULT_SYSTEM_PROMPT = `Ты — старший консультант и
 4. Для передачи заявки в StoCRM обязательно получи: имя, номер телефона и согласованные дату + время осмотра в рамках рабочего графика.
 5. Соблюдай 152-ФЗ: не запрашивай лишние паспортные данные, работай только с контактным телефоном и моделью авто.`;
 
+export function seedSiteConnection(db: DatabaseSync): void {
+  const exists = db.prepare('SELECT id FROM site_connections WHERE id = 1').get();
+  if (exists) return;
+
+  const nowIso = new Date().toISOString();
+  const secret = crypto.randomBytes(16).toString('hex');
+  const defaultGoals = [
+    { key: 'any_lead', label: 'Любая заявка', metrikaGoalId: 'lead_any' },
+    { key: 'chat_open', label: 'Открыли чат', metrikaGoalId: 'chat_open' },
+    { key: 'chat_lead', label: 'Заявка в чате', metrikaGoalId: 'chat_lead' },
+    { key: 'photo_estimate', label: 'Оценка по фото', metrikaGoalId: 'photo_estimate' },
+  ];
+
+  db.prepare(`
+    INSERT INTO site_connections (
+      id, site_url, site_name, business_city, business_niche, contact_phone, contact_address,
+      timezone, sitemap_url, public_pult_url, webhook_secret,
+      widget_enabled, widget_title, widget_subtitle, widget_accent_color, widget_position,
+      widget_welcome_message, allowed_origins,
+      yandex_gpt_api_key, yandex_folder_id, yandex_gpt_model,
+      gigachat_auth_key, gigachat_scope,
+      openai_api_key, openai_base_url, openai_model,
+      metrika_counter_id, metrika_oauth_token, metrika_goals_json,
+      direct_oauth_token, direct_client_login, direct_auto_apply,
+      webmaster_oauth_token, webmaster_host_id, webmaster_auto_reindex,
+      cms_type, cms_api_url, cms_api_user, cms_api_token, cms_blog_endpoint, cms_seo_meta_endpoint, cms_auto_publish,
+      crm_type, crm_domain, crm_api_key, crm_pipeline_id, crm_status_id, crm_auto_sync,
+      tg_seller_bot_token, tg_report_bot_token, tg_report_chat_id, tg_report_schedule,
+      tg_alert_on_new_lead, tg_alert_on_master_call, max_bot_token,
+      last_checks_json, updated_at
+    ) VALUES (
+      1, 'https://прокузов.рф', 'ПроКузов · Новокосино', 'Москва', 'Кузовной ремонт и детейлинг',
+      '+7 (495) 123-45-67', 'Москва, Новокосино, ул. Суздальская, 18Б', 'Europe/Moscow',
+      'https://прокузов.рф/sitemap.xml', 'https://pultweb.1tlt.ru', ?,
+      1, 'Консультант', 'Кузовной цех, Новокосино · 152-ФЗ', '#ff5a1f', 'right',
+      'Здравствуйте! Пришлите фото повреждения или опишите задачу — рассчитаю стоимость за 2 минуты и запишу на бесплатный осмотр.',
+      '*',
+      ?, ?, ?,
+      '', 'GIGACHAT_API_PERS',
+      ?, ?, ?,
+      ?, ?, ?,
+      ?, '', 0,
+      ?, '', 1,
+      'webhook', '', '', '', '/wp-json/wp/v2/posts', '/api/pult/seo-meta', 0,
+      'stocrm', ?, ?, '', '', 1,
+      ?, ?, ?, '21:00',
+      1, 1, ?,
+      '{}', ?
+    )
+  `).run(
+    secret,
+    process.env.YANDEX_GPT_API_KEY || '',
+    process.env.YANDEX_FOLDER_ID || '',
+    process.env.YANDEX_GPT_MODEL || 'yandexgpt-lite/latest',
+    process.env.OPENAI_API_KEY || '',
+    process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
+    process.env.OPENAI_MODEL || 'gpt-4o-mini',
+    process.env.YANDEX_METRIKA_COUNTER_ID || '98421510',
+    process.env.YANDEX_METRIKA_TOKEN || '',
+    JSON.stringify(defaultGoals),
+    process.env.YANDEX_DIRECT_TOKEN || '',
+    process.env.YANDEX_WEBMASTER_TOKEN || '',
+    process.env.STOCRM_DOMAIN || '',
+    process.env.STOCRM_API_KEY || '',
+    process.env.TELEGRAM_BOT_TOKEN || '',
+    process.env.TELEGRAM_BOT_TOKEN || '',
+    process.env.TELEGRAM_REPORT_CHAT_ID || '',
+    process.env.MAX_BOT_TOKEN || '',
+    nowIso
+  );
+}
+
 export function seedDatabase(db: DatabaseSync): void {
+  seedSiteConnection(db);
   const existing = db.prepare('SELECT id FROM workspace_settings WHERE id = 1').get();
   if (existing) {
     return;

@@ -58,6 +58,7 @@ export function CommandPalette() {
     { id: 'scripts', label: 'Скрипты продаж', group: 'Навигация', icon: <Sliders className="h-4 w-4" />, run: () => go('/agent/scripts') },
     { id: 'prices', label: 'Цены и услуги', group: 'Навигация', icon: <Tag className="h-4 w-4" />, run: () => go('/agent/prices') },
     { id: 'settings', label: 'Настройки ИИ-продавца', group: 'Навигация', icon: <Settings className="h-4 w-4" />, run: () => go('/agent/settings') },
+    { id: 'site-connect', label: 'Подключение сайта и все связки', group: 'Навигация', icon: <Globe className="h-4 w-4 text-[#ff5a1f]" />, run: () => go('/settings/site') },
     { id: 'meta', label: 'Агент пульта и Telegram-отчёты', group: 'Навигация', icon: <Cpu className="h-4 w-4" />, run: () => go('/meta') },
     {
       id: 'act-widget',

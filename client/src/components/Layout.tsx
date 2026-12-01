@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   MessageCircle,
   MessageSquare,
+  Plug,
   Search,
   Send,
   Settings,
@@ -101,6 +102,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <span className="font-display text-sm font-bold tracking-wider text-white">ПУЛЬТ</span>
                 <span className="rounded bg-[#ff5a1f]/20 px-1 py-0.5 text-[9px] font-bold text-[#ff5a1f]">PRO</span>
               </div>
+              {bootstrap?.site?.site_url && (
+                <div className="max-w-[118px] truncate text-[10px] text-zinc-500">
+                  {bootstrap.site.site_url.replace(/^https?:\/\//, '')}
+                </div>
+              )}
             </div>
           </div>
           <span
@@ -232,6 +238,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
               СИСТЕМА
             </div>
             <div className="space-y-0.5">
+              <SidebarItem
+                to="/settings/site"
+                icon={<Plug className="h-4 w-4" />}
+                label="Подключение сайта"
+                badge={
+                  bootstrap?.site
+                    ? `${bootstrap.site.readiness.connectedCount}/${bootstrap.site.readiness.totalCount}`
+                    : '4/7'
+                }
+              />
               <SidebarItem
                 to="/meta"
                 icon={<Cpu className="h-4 w-4" />}

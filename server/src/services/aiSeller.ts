@@ -2,6 +2,7 @@ import { getDb } from '../db/database.js';
 import type { ServicePrice, WorkspaceSettings, SalesScript } from '../types/models.js';
 import { eventBus } from './eventBus.js';
 import { logAudit } from './audit.js';
+import { dispatchLeadToCrm, getSiteConnectionRaw, sendLeadTelegramAlert } from './siteConnection.js';
 
 export interface WidgetAttachment {
   name: string;
@@ -137,8 +138,10 @@ async function callExternalLlmIfConfigured(
   const rulesList = JSON.parse(settings.rules_json || '[]') as string[];
   const fullSystem = `${settings.system_prompt}\n\nАКТУАЛЬНЫЙ ПРАЙС:\n${priceContext}\n\nПРАВИЛА:\n${rulesList.map((r) => `- ${r}`).join('\n')}\n\nСкрипты:\n${scripts.slice(0, 4).map((s) => `${s.title}: ${s.instruction}`).join('\n')}`;
 
-  const yandexKey = process.env.YANDEX_GPT_API_KEY;
-  const yandexFolder = process.env.YANDEX_FOLDER_ID;
+  const siteConn = getSiteConnectionRaw();
+  const yandexKey = siteConn.yandex_gpt_api_key || process.env.YANDEX_GPT_API_KEY;
+  const yandexFolder = siteConn.yandex_folder_id || process.env.YANDEX_FOLDER_ID;
+  const yandexModel = siteConn.yandex_gpt_model || settings.llm_model || 'yandexgpt-lite/latest';
   if (settings.compliance_152fz && settings.llm_provider === 'yandexgpt' && yandexKey && yandexFolder) {
     try {
       const msgs = [
@@ -157,7 +160,7 @@ async function callExternalLlmIfConfigured(
           'x-folder-id': yandexFolder,
         },
         body: JSON.stringify({
-          modelUri: `gpt://${yandexFolder}/${settings.llm_model || 'yandexgpt-lite/latest'}`,
+          modelUri: `gpt://${yandexFolder}/${yandexModel}`,
           completionOptions: { stream: false, temperature: 0.35, maxTokens: 450 },
           messages: msgs,
         }),
@@ -177,10 +180,10 @@ async function callExternalLlmIfConfigured(
     }
   }
 
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const openaiKey = siteConn.openai_api_key || process.env.OPENAI_API_KEY;
   if (!settings.compliance_152fz && settings.llm_provider === 'openai_compat' && openaiKey) {
     try {
-      const baseUrl = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
+      const baseUrl = (siteConn.openai_base_url || process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
       const resp = await fetch(`${baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
@@ -188,7 +191,7 @@ async function callExternalLlmIfConfigured(
           Authorization: `Bearer ${openaiKey}`,
         },
         body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || settings.llm_model || 'gpt-4o-mini',
+          model: siteConn.openai_model || process.env.OPENAI_MODEL || settings.llm_model || 'gpt-4o-mini',
           temperature: 0.35,
           messages: [
             { role: 'system', content: fullSystem },
@@ -356,8 +359,24 @@ export async function handleClientMessage(input: HandleClientMessageInput): Prom
       'BOOKING_AND_STOCRM',
       'booking',
       bookingId,
-      `${dialog.client_name} записан на ${bookedDate} в ${bookedTime}, заявка отправлена в StoCRM (${stocrmDealId})`
+      `${dialog.client_name} записан на ${bookedDate} в ${bookedTime}, заявка отправлена в CRM (${stocrmDealId})`
     );
+    void dispatchLeadToCrm({
+      id: dialog.lead_id || bookingId,
+      client_name: input.clientName || dialog.client_name,
+      phone: detectedPhone,
+      car_model: dialog.car_model,
+      need_summary: `${service.name} (${bookedDate} ${bookedTime})`,
+      estimated_value_rub: service.min_price_rub,
+      stocrm_deal_id: stocrmDealId,
+    });
+    void sendLeadTelegramAlert({
+      client_name: input.clientName || dialog.client_name,
+      phone: detectedPhone,
+      car_model: dialog.car_model,
+      need_summary: `Запись на ${bookedDate} ${bookedTime}: ${service.name}`,
+      channel: dialog.channel,
+    });
     eventBus.broadcast('booking_created', {
       bookingId,
       dialogId: dialog.id,

@@ -10,6 +10,7 @@ import { coreRouter } from './routes/core.js';
 import { crmRouter } from './routes/crm.js';
 import { growthRouter } from './routes/growth.js';
 import { agentRouter } from './routes/agent.js';
+import { embedRouter, siteSettingsRouter } from './routes/siteSettings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,11 +22,14 @@ export function createApp(dbPath?: string): express.Express {
   const app = express();
   app.use(cors());
   app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true }));
 
   app.use('/api', coreRouter);
   app.use('/api', crmRouter);
   app.use('/api', growthRouter);
+  app.use('/api', siteSettingsRouter);
   app.use('/api/agent', agentRouter);
+  app.use('/embed', embedRouter);
 
   // Serve built client if present (production / preview mode)
   const clientDist = path.resolve(__dirname, '../../client/dist');

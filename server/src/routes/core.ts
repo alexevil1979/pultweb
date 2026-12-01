@@ -5,6 +5,7 @@ import { eventBus } from '../services/eventBus.js';
 import { applyMetaInsight, runMetaScan } from '../services/metaAgent.js';
 import { buildDailyReportPreview, sendTelegramReport } from '../services/telegramReporter.js';
 import { logAudit } from '../services/audit.js';
+import { computeReadiness, getSiteConnectionRaw } from '../services/siteConnection.js';
 
 export const coreRouter = Router();
 
@@ -41,9 +42,16 @@ coreRouter.get('/bootstrap', (_req, res) => {
     .prepare(`SELECT COUNT(*) as total, SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as pub FROM blog_articles`)
     .get() as { total: number; pub: number };
   const metaOpenCount = (db.prepare(`SELECT COUNT(*) as cnt FROM meta_insights WHERE status = 'open'`).get() as { cnt: number }).cnt;
+  const siteRaw = getSiteConnectionRaw();
+  const readiness = computeReadiness(siteRaw);
 
   res.json({
     settings,
+    site: {
+      site_url: siteRaw.site_url,
+      site_name: siteRaw.site_name,
+      readiness,
+    },
     sidebar: {
       allLeads: Number(counts.total || 0),
       formLeads: Number(counts.form_cnt || 0),
@@ -160,9 +168,11 @@ coreRouter.get('/overview', (req, res) => {
     ai_enabled: number;
   };
 
+  const siteRaw = getSiteConnectionRaw();
   res.json({
     range,
     businessName: settings.business_name,
+    siteUrl: siteRaw.site_url,
     aiEnabled: Boolean(settings.ai_enabled),
     kpis: {
       visits: { value: totalVisits, delta: '+73%', sparkline: metrikaRows.map((m) => Number(m.visits)) },

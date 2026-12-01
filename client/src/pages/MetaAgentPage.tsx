@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, CheckCircle2, Cpu, Send, Shield, Sparkles, X } from 'lucide-react';
 import { usePult } from '../context/PultContext';
 import { apiGet, apiSend, formatShortDateTime } from '../lib/api';
@@ -39,19 +40,28 @@ export function MetaAgentPage() {
   const [previewText, setPreviewText] = useState('');
   const [reportsHistory, setReportsHistory] = useState<ReportItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditItem[]>([]);
+  const [siteConn, setSiteConn] = useState<{
+    site_url: string;
+    readiness: { modules: Record<string, boolean> };
+    metrika_counter_id: string;
+    crm_type: string;
+    cms_type: string;
+  } | null>(null);
   const [scanning, setScanning] = useState(false);
 
   const loadAll = useCallback(async () => {
-    const [mRes, pRes, hRes, aRes] = await Promise.all([
+    const [mRes, pRes, hRes, aRes, sRes] = await Promise.all([
       apiGet<{ insights: MetaInsight[] }>('/api/meta/insights'),
       apiGet<{ text: string }>(`/api/reports/preview?type=${reportType}`),
       apiGet<{ reports: ReportItem[] }>('/api/reports/history'),
       apiGet<{ logs: AuditItem[] }>('/api/audit'),
+      apiGet<{ connection: { site_url: string; readiness: { modules: Record<string, boolean> }; metrika_counter_id: string; crm_type: string; cms_type: string } }>('/api/site/connection'),
     ]);
     setInsights(mRes.insights);
     setPreviewText(pRes.text);
     setReportsHistory(hRes.reports);
     setAuditLogs(aRes.logs);
+    setSiteConn(sRes.connection);
   }, [reportType]);
 
   useEffect(() => {
@@ -93,13 +103,15 @@ export function MetaAgentPage() {
     await loadAll();
   };
 
+  const mods = siteConn?.readiness?.modules;
   const integrations = [
-    { name: 'YandexGPT (152-ФЗ РФ)', status: 'Активен', desc: 'ИИ-продавец 24/7' },
-    { name: 'StoCRM API', status: 'Подключено', desc: 'Двусторонняя передача сделок' },
-    { name: 'Яндекс Директ API', status: 'Синхр.', desc: 'Ежедневный аудит в 08:30' },
-    { name: 'Яндекс Метрика', status: 'Активен', desc: '18 целей + сквозной трафик' },
-    { name: 'Яндекс Вебмастер', status: 'Активен', desc: 'Переобход новых статей' },
-    { name: 'Telegram + MAX Боты', status: 'На связи', desc: 'Приём фото и ежедневные отчёты' },
+    { name: 'Сайт и Sitemap', ok: Boolean(mods?.site), tab: 'site', desc: siteConn?.site_url || 'Не указан' },
+    { name: 'Виджет и Формы', ok: Boolean(mods?.widget), tab: 'widget', desc: 'Код вставки + Webhook' },
+    { name: 'ИИ-продавец (152-ФЗ)', ok: Boolean(mods?.llm), tab: 'llm', desc: 'YandexGPT / Локальный движок' },
+    { name: 'Яндекс (Метрика / Директ)', ok: Boolean(mods?.yandex), tab: 'yandex', desc: `Счётчик #${siteConn?.metrika_counter_id || '—'}` },
+    { name: `CMS (${siteConn?.cms_type || 'webhook'})`, ok: Boolean(mods?.cms), tab: 'cms', desc: 'Автопубликация статей и SEO' },
+    { name: `CRM (${siteConn?.crm_type || 'stocrm'})`, ok: Boolean(mods?.crm), tab: 'crm', desc: 'Передача сделок и записей' },
+    { name: 'Telegram и MAX Боты', ok: Boolean(mods?.messengers), tab: 'messengers', desc: 'Продавец + Ежедневные отчёты' },
   ];
 
   return (
@@ -257,9 +269,21 @@ export function MetaAgentPage() {
                   <div className="font-semibold text-white">{int.name}</div>
                   <div className="text-[11px] text-zinc-500">{int.desc}</div>
                 </div>
-                <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-400">
-                  <CheckCircle2 className="h-3 w-3" /> {int.status}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                      int.ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    <CheckCircle2 className="h-3 w-3" /> {int.ok ? 'Подключено' : 'Настроить'}
+                  </span>
+                  <Link
+                    to={`/settings/site?tab=${int.tab}`}
+                    className="rounded-lg border border-white/10 px-2 py-1 text-[10px] text-zinc-300 hover:bg-white/10"
+                  >
+                    →
+                  </Link>
+                </div>
               </div>
             ))}
           </div>

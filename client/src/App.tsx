@@ -14,6 +14,7 @@ import { ScriptsPage } from './pages/ScriptsPage';
 import { PricesPage } from './pages/PricesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { MetaAgentPage } from './pages/MetaAgentPage';
+import { SiteSettingsPage } from './pages/SiteSettingsPage';
 
 export function App() {
   return (
@@ -34,6 +35,7 @@ export function App() {
             <Route path="/agent/scripts" element={<ScriptsPage />} />
             <Route path="/agent/prices" element={<PricesPage />} />
             <Route path="/agent/settings" element={<SettingsPage />} />
+            <Route path="/settings/site" element={<SiteSettingsPage />} />
             <Route path="/meta" element={<MetaAgentPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
